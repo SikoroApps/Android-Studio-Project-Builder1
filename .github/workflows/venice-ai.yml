@@ -1,0 +1,44 @@
+name: Venice AI API Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-venice:
+    name: Check Venice API connection
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify API secret is configured
+        env:
+          VENICE_API_KEY: ${{ secrets.VENICE_API_KEY }}
+        run: |
+          if [ -z "$VENICE_API_KEY" ]; then
+            echo "::error::VENICE_API_KEY is missing. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "VENICE_API_KEY is configured (value is not displayed)."
+
+      - name: Fetch available Venice models
+        env:
+          VENICE_API_KEY: ${{ secrets.VENICE_API_KEY }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            https://api.venice.ai/api/v1/models \
+            -H "Authorization: Bearer ${VENICE_API_KEY}" \
+            -H "Accept: application/json" \
+            -o /tmp/venice-models.json
+          python - <<'PY'
+          import json
+          with open("/tmp/venice-models.json", encoding="utf-8") as f:
+              data = json.load(f)
+          models = data.get("data", [])
+          print(f"Venice API reachable. Model records returned: {len(models)}")
+          for item in models[:10]:
+              model_id = item.get("id")
+              if model_id:
+                  print(f"- {model_id}")
+          PY
